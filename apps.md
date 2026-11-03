@@ -90,3 +90,9 @@ Support Page:   https://City-Shadow.github.io/apps-pages/seemore-kdrama-track/su
 - **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/majov-tv-shows-hub/dev.json
 - **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/majov-tv-shows-hub/prod.json
 
+## Size It Up: Guess & Compare
+- **Privacy Policy:** https://City-Shadow.github.io/apps-pages/size-it-up-guess-compare/privacy.html
+- **Support Page:**   https://City-Shadow.github.io/apps-pages/size-it-up-guess-compare/support.html
+- **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/size-it-up-guess-compare/dev.json
+- **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/size-it-up-guess-compare/prod.json
+
