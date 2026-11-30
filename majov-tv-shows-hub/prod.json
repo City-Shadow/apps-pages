@@ -1,7 +1,7 @@
 {
   "config": {
     "promotions": {
-      "enabled": false,
+      "enabled": true,
       "interstitial_enabled": true,
       "rewarded_enabled": true,
       "debug_mode": false,
@@ -31,11 +31,11 @@
 
       "promo_units": {
         "ios": {
-          "app_open_id": "ca-app-pub-3940256099942544/5575463023",
-          "primary_action_id": "ca-app-pub-3940256099942544/4411468910",
-          "secondary_action_id": "ca-app-pub-3940256099942544/4411468910",
-          "detail_action_id": "ca-app-pub-3940256099942544/4411468910",
-          "rewarded_unlock_id": "ca-app-pub-3940256099942544/1712485313"
+          "app_open_id": "ca-app-pub-3588263773495662~9731535182",
+          "primary_action_id": "ca-app-pub-3588263773495662~9731535182",
+          "secondary_action_id": "ca-app-pub-3588263773495662~9731535182",
+          "detail_action_id": "ca-app-pub-3588263773495662~9731535182",
+          "rewarded_unlock_id": "ca-app-pub-3588263773495662~9731535182"
         },
         "android": {
           "app_open_id": "ca-app-pub-3940256099942544/9257395921",
