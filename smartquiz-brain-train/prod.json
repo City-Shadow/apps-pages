@@ -31,11 +31,11 @@
 
       "promo_units": {
         "ios": {
-          "app_open_id": "ca-app-pub-3940256099942544/5575463023",
-          "primary_action_id": "ca-app-pub-3940256099942544/4411468910",
-          "secondary_action_id": "ca-app-pub-3940256099942544/4411468910",
-          "detail_action_id": "ca-app-pub-3940256099942544/4411468910",
-          "rewarded_unlock_id": "ca-app-pub-3940256099942544/1712485313"
+          "app_open_id": "ca-app-pub-3588263773495662/2799321946",
+          "primary_action_id": "ca-app-pub-3588263773495662/3649369182",
+          "secondary_action_id": "ca-app-pub-3588263773495662/3377906447",
+          "detail_action_id": "ca-app-pub-3588263773495662/5088417247",
+          "rewarded_unlock_id": "ca-app-pub-3588263773495662/3649369182"
         },
         "android": {
           "app_open_id": "ca-app-pub-3940256099942544/9257395921",
