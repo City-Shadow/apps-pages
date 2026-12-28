@@ -96,3 +96,9 @@ Support Page:   https://City-Shadow.github.io/apps-pages/seemore-kdrama-track/su
 - **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/size-it-up-guess-compare/dev.json
 - **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/size-it-up-guess-compare/prod.json
 
+## Plot Twist
+- **Privacy Policy:** https://City-Shadow.github.io/apps-pages/plot-twist/privacy.html
+- **Support Page:**   https://City-Shadow.github.io/apps-pages/plot-twist/support.html
+- **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/plot-twist/dev.json
+- **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/plot-twist/prod.json
+
