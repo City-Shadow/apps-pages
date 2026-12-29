@@ -2,6 +2,19 @@
   "developer_name": "Akram",
   "developer_email": "mer.wathek@gmail.com",
   "cdn_branch": "main",
+  "blogger": {
+    "enabled": true,
+    "mode": "per_app_blog",
+    "blog_id": "",
+    "credentials_file": "blogger_credentials.json",
+    "token_file": "blogger_token.json",
+    "browser_profile_dir": ".blogger_profile",
+    "browser_channel": "chrome",
+    "browser_cdp_url": "",
+    "publish_as_draft": false,
+    "set_ads_txt": true,
+    "set_app_ads_redirect": true
+  },
   "accounts": [
     {
       "name": "Akram",

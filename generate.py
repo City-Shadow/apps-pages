@@ -2,6 +2,7 @@
 import os
 import json
 import re
+import html
 import datetime
 import urllib.parse
 import subprocess
@@ -232,13 +233,290 @@ def run_git_commands(folder_name, app_name):
         except Exception as e:
             print_error(f"Git execution failed: {e}")
 
-def append_to_apps_list(app_name, app_slug, username, repo, branch, folder_exists, has_ads=True):
-    if folder_exists:
-        print_warning("Skipped appending to apps.md because the folder already exists.")
-        return
+def save_config(script_dir, config):
+    config_path = os.path.join(script_dir, 'config.json')
+    try:
+        with open(config_path, 'w', encoding='utf-8') as f:
+            json.dump(config, f, indent=2)
+            f.write('\n')
+    except Exception as e:
+        print_warning(f"Could not save config.json: {e}")
 
+def get_blogger_service(script_dir, blogger_cfg):
+    """Authenticate with Blogger API v3 using shared OAuth desktop credentials."""
+    try:
+        from google.oauth2.credentials import Credentials
+        from google_auth_oauthlib.flow import InstalledAppFlow
+        from google.auth.transport.requests import Request
+        from googleapiclient.discovery import build
+    except ImportError:
+        print_warning(
+            "Google Blogger API libraries not found in this Python environment. "
+            "Run with: .venv/bin/python generate.py"
+        )
+        return None
+
+    scopes = ["https://www.googleapis.com/auth/blogger"]
+    creds_path = os.path.join(script_dir, blogger_cfg.get("credentials_file", "blogger_credentials.json"))
+    token_path = os.path.join(script_dir, blogger_cfg.get("token_file", "blogger_token.json"))
+
+    if not os.path.exists(creds_path):
+        print_warning(f"Blogger credentials file not found: {creds_path}. Skipping Blogger post.")
+        return None
+
+    creds = None
+    if os.path.exists(token_path):
+        try:
+            creds = Credentials.from_authorized_user_file(token_path, scopes)
+        except Exception as e:
+            print_warning(f"Stored Blogger token could not be loaded ({e}). Re-authenticating.")
+            creds = None
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+        else:
+            flow = InstalledAppFlow.from_client_secrets_file(creds_path, scopes)
+            creds = flow.run_local_server(port=0)
+        with open(token_path, 'w', encoding='utf-8') as f:
+            f.write(creds.to_json())
+        print_success("Saved Blogger OAuth token locally.")
+
+    return build("blogger", "v3", credentials=creds)
+
+def resolve_blogger_blog_id(script_dir, service, config, blogger_cfg, app_name="", save_to_config=True):
+    """Return configured blog_id, or discover/select a blog from the authenticated account."""
+    if save_to_config:
+        blog_id = str(blogger_cfg.get("blog_id", "")).strip()
+        if blog_id:
+            return blog_id, ""
+
+    result = service.blogs().listByUser(userId="self").execute()
+    blogs = result.get("items", [])
+    if not blogs:
+        print_error(
+            "No Blogger blog found on this Google account. "
+            "Create one first using the browser option or at https://www.blogger.com."
+        )
+        return None, ""
+
+    if len(blogs) == 1:
+        selected = blogs[0]
+    else:
+        # Sort exact/partial app name matches first for convenience
+        app_key = app_name.lower().strip()
+        default_idx = 1
+        if app_key:
+            for i, blog in enumerate(blogs, 1):
+                if app_key in blog.get("name", "").lower():
+                    default_idx = i
+                    break
+        print(f"\n{Colors.BOLD}Select Blogger blog to publish to:{Colors.ENDC}")
+        for i, blog in enumerate(blogs, 1):
+            print(f"  {i}) {blog.get('name', 'Untitled')} ({blog.get('url', '')}) [ID: {blog['id']}]")
+        while True:
+            choice = input(f"Enter choice [{default_idx}]: ").strip()
+            if not choice:
+                selected = blogs[default_idx - 1]
+                break
+            try:
+                idx = int(choice) - 1
+                if 0 <= idx < len(blogs):
+                    selected = blogs[idx]
+                    break
+                print_error(f"Please enter a number between 1 and {len(blogs)}.")
+            except ValueError:
+                print_error("Invalid input. Please enter a number.")
+
+    blog_id = str(selected["id"])
+    blog_url = selected.get("url", "")
+    if save_to_config:
+        blogger_cfg["blog_id"] = blog_id
+        config["blogger"] = blogger_cfg
+        save_config(script_dir, config)
+    print_success(f"Using Blogger blog: {selected.get('name', 'Untitled')} ({blog_url}) [ID: {blog_id}]")
+    return blog_id, blog_url
+
+def publish_blogger_post(script_dir, config, app_name, app_slug, dev_name, dev_email, privacy_url, support_url, last_updated):
+    """Optionally create a new per-app Blogger blog (+ ads.txt & /app-ads.txt redirect)
+    and publish a minimal live marketing post via Blogger API v3.
+
+    Returns dict {"blog_url": str, "post_url": str} or None.
+    """
+    blogger_cfg = config.get("blogger", {})
+    if not blogger_cfg.get("enabled", False):
+        return None
+
+    mode = blogger_cfg.get("mode", "per_app_blog")
+
+    blog_id = None
+    blog_url = ""
+
+    if mode == "per_app_blog":
+        try:
+            from blogger_browser import create_blogger_blog, load_ads_txt_entries
+        except ImportError:
+            print_warning(
+                "Playwright is not installed in this Python environment. "
+                "Run with: .venv/bin/python generate.py"
+            )
+            return None
+
+        default_sub = app_slug
+        subdomain = input(f"Blogspot subdomain [{default_sub}]: ").strip().lower() or default_sub
+        subdomain = slugify(subdomain)
+
+        profile_dir = os.path.join(script_dir, blogger_cfg.get("browser_profile_dir", ".blogger_profile"))
+        ads_txt_content = load_ads_txt_entries(os.path.join(script_dir, "app-ads.txt"))
+
+        try:
+            created_blog = create_blogger_blog(
+                profile_dir=profile_dir,
+                app_name=app_name,
+                default_subdomain=subdomain,
+                ads_txt_content=ads_txt_content,
+                set_ads_txt=bool(blogger_cfg.get("set_ads_txt", True)),
+                set_redirect=bool(blogger_cfg.get("set_app_ads_redirect", True)),
+                browser_channel=blogger_cfg.get("browser_channel", "chrome"),
+                cdp_url=blogger_cfg.get("browser_cdp_url", ""),
+            )
+            blog_id = created_blog.get("blog_id") or None
+            blog_url = created_blog.get("blog_url", "")
+            if blog_id:
+                print_success(f"Created Blogger blog: {blog_url} [ID: {blog_id}]")
+            else:
+                print_success(f"Created Blogger blog: {blog_url}")
+            if created_blog.get("ads_txt_ok"):
+                print_success("Configured custom ads.txt from root app-ads.txt")
+            if created_blog.get("redirect_ok"):
+                print_success("Configured permanent redirect: /app-ads.txt -> /ads.txt")
+        except Exception as e:
+            print_error(f"Blogger blog creation failed: {e}")
+            return None
+    else:
+        publish_opt = input("Publish a new Blogger post for this app now? (Y/n): ").strip().lower()
+        if publish_opt in ['n', 'no']:
+            print_warning("Skipped publishing Blogger post.")
+            return None
+
+    try:
+        service = get_blogger_service(script_dir, blogger_cfg)
+        if not service:
+            return {"blog_url": blog_url, "post_url": ""} if blog_url else None
+
+        if not blog_id:
+            # If we just created a blog and didn't capture its ID from the URL, match it via API first
+            if blog_url:
+                result = service.blogs().listByUser(userId="self").execute()
+                target_host = urllib.parse.urlparse(blog_url).netloc.lower()
+                for b in result.get("items", []):
+                    b_url = b.get("url", "").lower()
+                    if (target_host and target_host in b_url) or b.get("name", "").strip().lower() == app_name.strip().lower():
+                        blog_id = str(b["id"])
+                        blog_url = b.get("url", blog_url)
+                        print_success(f"Matched Blogger blog via API: {blog_url} [ID: {blog_id}]")
+                        break
+            if not blog_id:
+                blog_id, blog_url = resolve_blogger_blog_id(
+                    script_dir,
+                    service,
+                    config,
+                    blogger_cfg,
+                    app_name=app_name,
+                    save_to_config=(mode != "per_app_blog"),
+                )
+            if not blog_id:
+                return {"blog_url": blog_url, "post_url": ""} if blog_url else None
+
+        safe_app = html.escape(app_name)
+        safe_dev = html.escape(dev_name)
+        safe_email = html.escape(dev_email)
+        safe_privacy = html.escape(privacy_url, quote=True)
+        safe_support = html.escape(support_url, quote=True)
+        safe_updated = html.escape(last_updated)
+
+        post_html = (
+            f"<div>"
+            f"<h2>{safe_app}</h2>"
+            f"<p>Official page for <strong>{safe_app}</strong> by {safe_dev}.</p>"
+            f"<ul>"
+            f'<li><a href="{safe_privacy}">Privacy Policy</a></li>'
+            f'<li><a href="{safe_support}">Support</a></li>'
+            f'<li>Contact: <a href="mailto:{safe_email}">{safe_email}</a></li>'
+            f"</ul>"
+            f"<p><small>Last updated: {safe_updated}</small></p>"
+            f"</div>"
+        )
+
+        is_draft = bool(blogger_cfg.get("publish_as_draft", False))
+        created = service.posts().insert(
+            blogId=blog_id,
+            body={"kind": "blogger#post", "title": app_name, "content": post_html},
+            isDraft=is_draft,
+        ).execute()
+
+        post_url = created.get("url", "")
+        if post_url:
+            status_label = "draft" if is_draft else "live post"
+            print_success(f"Published Blogger {status_label}: {post_url}")
+        else:
+            print_warning("Blogger post was created, but no URL was returned.")
+        return {"blog_url": blog_url, "post_url": post_url}
+    except Exception as e:
+        print_error(f"Blogger publishing failed: {e}")
+        return {"blog_url": blog_url, "post_url": ""} if blog_url else None
+
+def _upsert_blogger_links_in_apps_md(apps_md_path, app_name, blogger_info):
+    """Insert or update Blogger Site / Marketing URL lines inside an existing app section in apps.md."""
+    if not blogger_info or not os.path.exists(apps_md_path):
+        return False
+    blogger_lines = []
+    if blogger_info.get("blog_url"):
+        blogger_lines.append(f"- **Blogger Site:**   {blogger_info['blog_url']}")
+    if blogger_info.get("post_url"):
+        blogger_lines.append(f"- **Marketing URL (Blogger):** {blogger_info['post_url']}")
+    if not blogger_lines:
+        return False
+
+    with open(apps_md_path, 'r', encoding='utf-8') as f:
+        content = f.read()
+
+    header = f"## {app_name}"
+    pattern = re.compile(rf"(^{re.escape(header)}\s*\n)(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+    match = pattern.search(content)
+    if not match:
+        return False
+
+    body = match.group(2)
+    # Remove any existing Blogger lines to avoid duplicates
+    body_lines = [
+        line for line in body.splitlines()
+        if not line.startswith("- **Blogger Site:**")
+        and not line.startswith("- **Marketing URL (Blogger):**")
+    ]
+    # Insert right after Support Page line if present, otherwise at the top of the section
+    insert_idx = 0
+    for i, line in enumerate(body_lines):
+        if "Support Page" in line:
+            insert_idx = i + 1
+            break
+    body_lines[insert_idx:insert_idx] = blogger_lines
+    new_body = "\n".join(body_lines).rstrip("\n") + "\n\n"
+    updated_content = content[:match.start(2)] + new_body + content[match.end(2):]
+    with open(apps_md_path, 'w', encoding='utf-8') as f:
+        f.write(updated_content)
+    return True
+
+def append_to_apps_list(app_name, app_slug, username, repo, branch, folder_exists, has_ads=True, blogger_info=None):
     script_dir = os.path.dirname(os.path.abspath(__file__))
     apps_md_path = os.path.join(script_dir, 'apps.md')
+
+    if folder_exists:
+        if blogger_info and _upsert_blogger_links_in_apps_md(apps_md_path, app_name, blogger_info):
+            print_success(f"Updated Blogger URLs for '{app_name}' in {os.path.basename(apps_md_path)}")
+        else:
+            print_warning("Skipped appending to apps.md because the folder already exists.")
+        return
 
     pages_domain = f"https://{username}.github.io/{repo}"
     privacy_url = f"{pages_domain}/{app_slug}/privacy.html"
@@ -257,6 +535,11 @@ def append_to_apps_list(app_name, app_slug, username, repo, branch, folder_exist
             f.write(f"## {app_name}\n")
             f.write(f"- **Privacy Policy:** {privacy_url}\n")
             f.write(f"- **Support Page:**   {support_url}\n")
+            if blogger_info:
+                if blogger_info.get("blog_url"):
+                    f.write(f"- **Blogger Site:**   {blogger_info['blog_url']}\n")
+                if blogger_info.get("post_url"):
+                    f.write(f"- **Marketing URL (Blogger):** {blogger_info['post_url']}\n")
             if has_ads:
                 f.write(f"- **Dev Remote Config (jsDelivr CDN):**  {dev_config_url}\n")
                 f.write(f"- **Prod Remote Config (jsDelivr CDN):** {prod_config_url}\n")
@@ -498,10 +781,22 @@ def main():
     username, repo = get_github_repo_info()
     branch = config.get("cdn_branch", "main")
     pages_domain = f"https://{username}.github.io/{repo}"
+    privacy_url = f"{pages_domain}/{app_slug}/privacy.html"
+    support_url = f"{pages_domain}/{app_slug}/support.html"
+
+    # Create per-app Blogger blog (via Playwright) and/or publish live marketing post (via API v3)
+    blogger_info = publish_blogger_post(
+        script_dir, config, app_name, app_slug, dev_name, dev_email, privacy_url, support_url, last_updated
+    )
 
     print(f"\n{Colors.CYAN}{Colors.BOLD}Expected live Pages URLs (once pushed to GitHub):{Colors.ENDC}")
-    print(f"Privacy Policy: {Colors.UNDERLINE}{pages_domain}/{app_slug}/privacy.html{Colors.ENDC}")
-    print(f"Support Page:   {Colors.UNDERLINE}{pages_domain}/{app_slug}/support.html{Colors.ENDC}")
+    print(f"Privacy Policy: {Colors.UNDERLINE}{privacy_url}{Colors.ENDC}")
+    print(f"Support Page:   {Colors.UNDERLINE}{support_url}{Colors.ENDC}")
+    if blogger_info:
+        if blogger_info.get("blog_url"):
+            print(f"Blogger Site:   {Colors.UNDERLINE}{blogger_info['blog_url']}{Colors.ENDC}")
+        if blogger_info.get("post_url"):
+            print(f"Marketing URL:  {Colors.UNDERLINE}{blogger_info['post_url']}{Colors.ENDC}")
 
     jsdelivr_dev = get_jsdelivr_url(username, repo, branch, f"{app_slug}/dev.json")
     jsdelivr_prod = get_jsdelivr_url(username, repo, branch, f"{app_slug}/prod.json")
@@ -514,7 +809,7 @@ def main():
         print(f"{Colors.CYAN}static const String devConfigUrl = '{jsdelivr_dev}';{Colors.ENDC}")
         print(f"{Colors.CYAN}static const String prodConfigUrl = '{jsdelivr_prod}';{Colors.ENDC}\n")
 
-    append_to_apps_list(app_name, app_slug, username, repo, branch, folder_exists, services.get("admob", False))
+    append_to_apps_list(app_name, app_slug, username, repo, branch, folder_exists, services.get("admob", False), blogger_info)
 
     # 8. Git automation
     run_git_commands(app_slug, app_name)
