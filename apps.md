@@ -102,3 +102,9 @@ Support Page:   https://City-Shadow.github.io/apps-pages/seemore-kdrama-track/su
 - **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/plot-twist/dev.json
 - **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/plot-twist/prod.json
 
+## Retap App
+- **Privacy Policy:** https://City-Shadow.github.io/apps-pages/retap-app/privacy.html
+- **Support Page:**   https://City-Shadow.github.io/apps-pages/retap-app/support.html
+- **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/retap-app/dev.json
+- **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/retap-app/prod.json
+
