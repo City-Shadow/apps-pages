@@ -116,3 +116,10 @@ Support Page:   https://City-Shadow.github.io/apps-pages/seemore-kdrama-track/su
 - **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/sabzirate-tv-show-trivia/dev.json
 - **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/sabzirate-tv-show-trivia/prod.json
 
+## Eat the earth : HumHum
+- **Privacy Policy:** https://City-Shadow.github.io/apps-pages/eat-the-earth-humhum/privacy.html
+- **Support Page:**   https://City-Shadow.github.io/apps-pages/eat-the-earth-humhum/support.html
+- **Marketing URL (Blogger):** https://eat-the-earth-humhum.blogspot.com
+- **Dev Remote Config (jsDelivr CDN):**  https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/eat-the-earth-humhum/dev.json
+- **Prod Remote Config (jsDelivr CDN):** https://cdn.jsdelivr.net/gh/City-Shadow/apps-pages@main/eat-the-earth-humhum/prod.json
+
