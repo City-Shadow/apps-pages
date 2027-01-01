@@ -381,7 +381,7 @@ def publish_blogger_post(script_dir, config, app_name, app_slug, dev_name, dev_e
                 cdp_url=blogger_cfg.get("browser_cdp_url", ""),
             )
             blog_id = created_blog.get("blog_id") or None
-            blog_url = created_blog.get("blog_url", "")
+            blog_url = created_blog.get("blog_url", "").rstrip("/")
             if blog_id:
                 print_success(f"Created Blogger blog: {blog_url} [ID: {blog_id}]")
             else:
@@ -390,6 +390,8 @@ def publish_blogger_post(script_dir, config, app_name, app_slug, dev_name, dev_e
                 print_success("Configured custom ads.txt from root app-ads.txt")
             if created_blog.get("redirect_ok"):
                 print_success("Configured permanent redirect: /app-ads.txt -> /ads.txt")
+            if not blogger_cfg.get("publish_post", False):
+                return {"blog_url": blog_url, "post_url": ""}
         except Exception as e:
             print_error(f"Blogger blog creation failed: {e}")
             return None
@@ -466,17 +468,18 @@ def publish_blogger_post(script_dir, config, app_name, app_slug, dev_name, dev_e
         print_error(f"Blogger publishing failed: {e}")
         return {"blog_url": blog_url, "post_url": ""} if blog_url else None
 
+def _get_marketing_url(blogger_info):
+    if not blogger_info:
+        return ""
+    raw = blogger_info.get("blog_url") or blogger_info.get("post_url") or ""
+    return raw.rstrip("/")
+
 def _upsert_blogger_links_in_apps_md(apps_md_path, app_name, blogger_info):
-    """Insert or update Blogger Site / Marketing URL lines inside an existing app section in apps.md."""
-    if not blogger_info or not os.path.exists(apps_md_path):
+    """Insert or update the root Blogger Marketing URL inside an existing app section in apps.md."""
+    marketing_url = _get_marketing_url(blogger_info)
+    if not marketing_url or not os.path.exists(apps_md_path):
         return False
-    blogger_lines = []
-    if blogger_info.get("blog_url"):
-        blogger_lines.append(f"- **Blogger Site:**   {blogger_info['blog_url']}")
-    if blogger_info.get("post_url"):
-        blogger_lines.append(f"- **Marketing URL (Blogger):** {blogger_info['post_url']}")
-    if not blogger_lines:
-        return False
+    blogger_lines = [f"- **Marketing URL (Blogger):** {marketing_url}"]
 
     with open(apps_md_path, 'r', encoding='utf-8') as f:
         content = f.read()
@@ -512,11 +515,19 @@ def append_to_apps_list(app_name, app_slug, username, repo, branch, folder_exist
     apps_md_path = os.path.join(script_dir, 'apps.md')
 
     if folder_exists:
-        if blogger_info and _upsert_blogger_links_in_apps_md(apps_md_path, app_name, blogger_info):
-            print_success(f"Updated Blogger URLs for '{app_name}' in {os.path.basename(apps_md_path)}")
-        else:
-            print_warning("Skipped appending to apps.md because the folder already exists.")
-        return
+        # If the section already exists in apps.md, just update its Blogger URL (if any).
+        # If it is missing (e.g., an earlier run created the folder then stopped), fall through and append it.
+        existing_md = ""
+        if os.path.exists(apps_md_path):
+            with open(apps_md_path, 'r', encoding='utf-8') as f:
+                existing_md = f.read()
+        has_section = re.search(rf"^## {re.escape(app_name)}\s*$", existing_md, re.MULTILINE) is not None
+        if has_section:
+            if blogger_info and _upsert_blogger_links_in_apps_md(apps_md_path, app_name, blogger_info):
+                print_success(f"Updated Blogger URLs for '{app_name}' in {os.path.basename(apps_md_path)}")
+            else:
+                print_warning("Skipped appending to apps.md because the folder and entry already exist.")
+            return
 
     pages_domain = f"https://{username}.github.io/{repo}"
     privacy_url = f"{pages_domain}/{app_slug}/privacy.html"
@@ -536,10 +547,9 @@ def append_to_apps_list(app_name, app_slug, username, repo, branch, folder_exist
             f.write(f"- **Privacy Policy:** {privacy_url}\n")
             f.write(f"- **Support Page:**   {support_url}\n")
             if blogger_info:
-                if blogger_info.get("blog_url"):
-                    f.write(f"- **Blogger Site:**   {blogger_info['blog_url']}\n")
-                if blogger_info.get("post_url"):
-                    f.write(f"- **Marketing URL (Blogger):** {blogger_info['post_url']}\n")
+                marketing_url = _get_marketing_url(blogger_info)
+                if marketing_url:
+                    f.write(f"- **Marketing URL (Blogger):** {marketing_url}\n")
             if has_ads:
                 f.write(f"- **Dev Remote Config (jsDelivr CDN):**  {dev_config_url}\n")
                 f.write(f"- **Prod Remote Config (jsDelivr CDN):** {prod_config_url}\n")
@@ -793,10 +803,9 @@ def main():
     print(f"Privacy Policy: {Colors.UNDERLINE}{privacy_url}{Colors.ENDC}")
     print(f"Support Page:   {Colors.UNDERLINE}{support_url}{Colors.ENDC}")
     if blogger_info:
-        if blogger_info.get("blog_url"):
-            print(f"Blogger Site:   {Colors.UNDERLINE}{blogger_info['blog_url']}{Colors.ENDC}")
-        if blogger_info.get("post_url"):
-            print(f"Marketing URL:  {Colors.UNDERLINE}{blogger_info['post_url']}{Colors.ENDC}")
+        marketing_url = _get_marketing_url(blogger_info)
+        if marketing_url:
+            print(f"Marketing URL:  {Colors.UNDERLINE}{marketing_url}{Colors.ENDC}")
 
     jsdelivr_dev = get_jsdelivr_url(username, repo, branch, f"{app_slug}/dev.json")
     jsdelivr_prod = get_jsdelivr_url(username, repo, branch, f"{app_slug}/prod.json")

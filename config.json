@@ -11,6 +11,7 @@
     "browser_profile_dir": ".blogger_profile",
     "browser_channel": "chrome",
     "browser_cdp_url": "",
+    "publish_post": false,
     "publish_as_draft": false,
     "set_ads_txt": true,
     "set_app_ads_redirect": true

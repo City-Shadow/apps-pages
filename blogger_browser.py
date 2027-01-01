@@ -63,21 +63,24 @@ def _wait_for_blogger_dashboard(page):
 
 
 def _click_new_blog(page):
-    """Open the blog switcher dropdown and click 'New blog...'."""
-    new_blog_selectors = [
-        lambda: page.get_by_role("option", name=re.compile(r"new blog", re.I)).first,
-        lambda: page.get_by_role("menuitem", name=re.compile(r"new blog", re.I)).first,
-        lambda: page.get_by_role("button", name=re.compile(r"new blog", re.I)).first,
-        lambda: page.get_by_text(re.compile(r"new blog", re.I)).first,
-    ]
-
+    """Open Blogger's 'Blog Selection' dropdown and click the visible 'New Blog...' option."""
     def _try_click_new_blog():
-        for make_loc in new_blog_selectors:
-            loc = make_loc()
+        # Filter out offscreen duplicates (Blogger keeps a clone at y=-99829)
+        options = page.locator('div[role="option"], [role="menuitem"]').filter(
+            has_text=re.compile(r"^\s*new blog\.{0,3}\s*$", re.I)
+        )
+        for i in range(options.count()):
+            opt = options.nth(i)
             try:
-                if loc.count() > 0 and loc.is_visible():
-                    loc.click()
-                    return True
+                box = opt.bounding_box()
+                if not box or box["y"] < 0 or box["x"] < 0:
+                    continue
+                if box["width"] == 0 or box["height"] == 0:
+                    continue
+                opt.scroll_into_view_if_needed(timeout=5000)
+                time.sleep(0.2)
+                opt.click()
+                return True
             except Exception:
                 continue
         return False
@@ -85,46 +88,34 @@ def _click_new_blog(page):
     if _try_click_new_blog():
         return True
 
-    # Open the left blog switcher dropdown (try ARIA attributes first, then left-sidebar position)
-    switcher_candidates = [
-        page.locator('[aria-label*="Select a blog" i], [aria-label*="Switch blog" i], [aria-label*="Your blogs" i]'),
-        page.locator('[aria-haspopup="listbox"], [aria-haspopup="menu"]'),
+    # Ensure we're on a posts/dashboard page where the Blog Selection dropdown exists
+    if "/blog/post/edit/" in page.url:
+        match = re.search(r"/blog/post/edit/(\d+)", page.url)
+        if match:
+            page.goto(
+                f"https://www.blogger.com/blog/posts/{match.group(1)}",
+                wait_until="domcontentloaded",
+                timeout=30000,
+            )
+            time.sleep(2.0)
+
+    # Open Blogger's exact 'Blog Selection' listbox (skipping the offscreen drawer clone at x < 0)
+    listbox_selectors = [
+        page.locator('div[role="listbox"][aria-label="Blog Selection"]'),
+        page.locator('[role="listbox"][aria-label*="blog" i]'),
     ]
-    for candidate in switcher_candidates:
+    for lbs in listbox_selectors:
         try:
-            count = candidate.count()
-            for i in range(count):
-                el = candidate.nth(i)
+            for i in range(lbs.count()):
+                el = lbs.nth(i)
                 box = el.bounding_box()
-                if el.is_visible() and box and box["x"] < 320 and 40 <= box["y"] <= 260:
+                if el.is_visible() and box and box["x"] >= 0 and box["y"] >= 0:
                     el.click()
-                    time.sleep(0.8)
+                    time.sleep(1.0)
                     if _try_click_new_blog():
                         return True
         except Exception:
             continue
-
-    # Blogger sometimes omits aria-haspopup on the left-sidebar blog switcher button.
-    # Look for clickable elements in the upper-left drawer area (below the top bar).
-    try:
-        drawer_buttons = page.locator('div[role="button"], button').all()
-        for el in drawer_buttons:
-            box = el.bounding_box()
-            if not box or box["x"] > 260 or box["y"] < 60 or box["y"] > 220:
-                continue
-            if box["width"] < 60 or box["height"] < 24:
-                continue
-            try:
-                el.click()
-                time.sleep(0.7)
-                if _try_click_new_blog():
-                    return True
-                page.keyboard.press("Escape")
-                time.sleep(0.2)
-            except Exception:
-                continue
-    except Exception:
-        pass
 
     return False
 
@@ -199,7 +190,7 @@ def _create_blog_dialog(page, title, default_subdomain, previous_id=None):
         time.sleep(0.5)
 
     # Return None for blog_id if URL didn't switch; caller can resolve it via Blogger API
-    return new_blog_id, f"https://{subdomain}.blogspot.com/"
+    return new_blog_id, f"https://{subdomain}.blogspot.com"
 
 
 def _ensure_toggle_on(row_or_switch):
